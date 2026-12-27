@@ -1,41 +1,33 @@
+import numpy as np
 import pygame
-from perlin_noise import PerlinNoise
 
-GRID = 100
-CELL = 6
-COLORS = [
-    (30, 70, 160),    # water
-    (230, 210, 140),  # sand
-    (60, 150, 60),    # grass
-    (0, 100, 0),  # hills
-]
-THRESHOLDS = [-0.05, 0.0, 0.12]  # boundaries between the 4 colors
+from physics.rigid_body import GRAVITY, RigidBody
+from rendering.renderer import Renderer
+from ui.controls import handle_events, is_pressed
 
-def pick_color(value):
-    for limit, color in zip(THRESHOLDS, COLORS):
-        if value < limit:
-            return color
-    return COLORS[-1]
+DT = 1 / 120   # korak fizike u sekundama
 
-def draw_land():
-    for y in range(GRID):
-        for x in range(GRID):
-            color = pick_color(noise([y / GRID, x / GRID]))
-            pygame.draw.rect(screen, color, (x * CELL, y * CELL, CELL, CELL))
-    pygame.display.flip()
+pygame.init()
+renderer = Renderer()
+clock = pygame.time.Clock()
+body = RigidBody(10, 6)
+accumulator = 0.0
 
-if __name__ == "__main__":
-    pygame.init()
-    screen = pygame.display.set_mode((GRID * CELL, GRID * CELL))
+while handle_events():
+    if is_pressed(pygame.K_r):                   # R = ispocetka
+        body = RigidBody(10, 6)
+    accumulator += min(clock.tick(60) / 1000, 0.25)
 
-    noise = PerlinNoise(octaves=4, seed=5)
+    push = pygame.mouse.get_pressed()[0] or is_pressed(pygame.K_UP)
+    gravity_on = is_pressed(pygame.K_g)          # gravitacija samo dok drzis G
 
-    draw_land()
+    while accumulator >= DT:
+        if not gravity_on:
+            body.apply_force(-body.mass * GRAVITY, body.position)   # ponisti gravitaciju
+        if push:                                 # sila 2 N na desnoj strani
+            body.apply_force(np.array([0.0, 20.0]), body.position + np.array([20, 0.0]))
+        body.step(DT)
+        accumulator -= DT
+    renderer.draw(body)
 
-    running = True
-    while running:
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                running = False
-
-    pygame.quit()
+pygame.quit()
