@@ -13,12 +13,21 @@ class Renderer:
         """Metri (y nagore) -> pikseli (y nadole)."""
         return int(x * PPM), int(HEIGHT - y * PPM)
 
-    def draw(self, body, ground_y):
-        self.screen.fill((25, 28, 35))
+    def draw_terrain(self, terrain):
+        for a, b in terrain.segments:
+            start = self.to_screen(a[0], a[1])
+            end = self.to_screen(b[0], b[1])
 
+            pygame.draw.line(self.screen,(90, 160, 80), start, end,4)
+
+    def draw_body(self, body):
         points = [self.to_screen(*p) for p in body.corners()]
         pygame.draw.polygon(self.screen, (90, 170, 240), points)
 
-        pygame.draw.line(self.screen, (200, 200, 200),
-                         self.to_screen(0, ground_y), self.to_screen(20, ground_y), 3)
+    def draw(self, body, terrain):
+        self.screen.fill((25, 28, 35))
+
+        self.draw_body(body)
+        self.draw_terrain(terrain)
+
         pygame.display.flip()
