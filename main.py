@@ -12,6 +12,7 @@ DT = 1 / 120     # korak fizike u sekundama
 
 def new_body():
     body = RigidBody(3, 6)
+    #body.radius = 1.0
     body.angle = 0.5          # malo nagnut, da padne na ugao
     body.velocity[0] = 4.0    # baci ga udesno
     return body
@@ -45,6 +46,6 @@ while handle_events():
         body.step(DT)
         collide_with_ground(body, terrain)
         accumulator -= DT
-    renderer.draw(body, terrain)
+    renderer.draw([body], terrain)
 
 pygame.quit()

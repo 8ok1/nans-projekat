@@ -1,4 +1,5 @@
 import pygame
+import numpy as np
 
 WIDTH, HEIGHT = 1000, 600
 PPM = 50   # piksela po metru
@@ -21,13 +22,18 @@ class Renderer:
             pygame.draw.line(self.screen,(90, 160, 80), start, end,4)
 
     def draw_body(self, body):
-        points = [self.to_screen(*p) for p in body.corners()]
-        pygame.draw.polygon(self.screen, (90, 170, 240), points)
+        if body.is_square():
+            points = [self.to_screen(*p) for p in body.corners()]
+            pygame.draw.polygon(self.screen, (90, 170, 240), points)
+        else:
+            center = self.to_screen(*body.position)
+            radius = int(body.radius * PPM)
+            pygame.draw.circle(self.screen, (90, 160, 80), center, radius, 1)
 
-    def draw(self, body, terrain):
+    def draw(self, bodies, terrain):
         self.screen.fill((25, 28, 35))
 
-        self.draw_body(body)
         self.draw_terrain(terrain)
-
+        for body in bodies:
+            self.draw_body(body)
         pygame.display.flip()

@@ -3,7 +3,7 @@ import numpy as np
 GRAVITY = np.array([0.0, -9.81])
 
 class RigidBody:
-    def __init__(self, x, y, mass = 1.0, size = 1.0):
+    def __init__(self, x, y, mass = 1.0, size = 1.0, radius = None):
         self.position = np.array([x, y], dtype=float)
         self.velocity = np.array([0.0, 0.0])
 
@@ -12,10 +12,18 @@ class RigidBody:
 
         self.mass = mass
         self.size = size
-        self.inertia = mass * size**2 / 6
+        self.radius = radius
+
+        if radius is not None:
+            self.inertia = 0.5 * mass * radius ** 2
+        else:
+            self.inertia = mass * size ** 2 / 6
 
         self.force = np.zeros(2) #zbir sila u koraku
         self.torque = 0.0   #zbir momenata
+
+    def is_square(self):
+        return True if self.radius is None else False
 
     def apply_force(self, force, point):
         r = point - self.position
