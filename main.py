@@ -2,26 +2,35 @@ import numpy as np
 import pygame
 
 from environment.terrain import Terrain
-from physics.collision import collide_with_ground
+from physics.collision import solve_collisions
+from physics.forces import apply_all_forces
+from physics.integrators import symplectic_euler
+from physics.joints import SpringJoint
 from physics.rigid_body import RigidBody
 from rendering.renderer import Renderer
 from ui.controls import handle_events, is_pressed
+from vehicle.vehicle import Vehicle
 
-DT = 1 / 120     # korak fizike u sekundama
+DT = 1 / 120       # korak fizike u sekundama
+DAMPING = 0.7      # probaj i 1.0
+K = 10.0           # krutost opruge
 
 
-def new_body():
-    body = RigidBody(3, 6)
-    #body.radius = 1.0
-    body.angle = 0.5          # malo nagnut, da padne na ugao
-    body.velocity[0] = 4.0    # baci ga udesno
-    return body
+def new_vehicle():
+    anchor = RigidBody(7, 5)     # nepomična tačka, ne ide u integrator
+    body = RigidBody(6, 5)
+    wheen = RigidBody(6, 4, radius=0.5)
+    spring = SpringJoint(anchor, body, rest_length=1.0, k=K, damping=DAMPING)
+    spring2 = SpringJoint(anchor, wheen, rest_length=1.0, k=K, damping=DAMPING)
+    vehicle = Vehicle([anchor, body], [wheen], [spring, spring2])
+    return vehicle
 
 
 pygame.init()
 renderer = Renderer()
 clock = pygame.time.Clock()
-body = new_body()
+vehicle = new_vehicle()
+
 terrain = Terrain([
     (-5, 1),
     (2, 1),
@@ -37,15 +46,15 @@ accumulator = 0.0
 
 while handle_events():
     if is_pressed(pygame.K_r):
-        body = new_body()
+        vehicle = new_vehicle()
     accumulator += min(clock.tick(60) / 1000, 0.25)
 
     while accumulator >= DT:
-        if pygame.mouse.get_pressed()[0]:     # sila 8 N na desnoj strani
-            body.apply_force(np.array([0.0, 8.0]), body.position + np.array([3.0, 3.0]))
-        body.step(DT)
-        collide_with_ground(body, terrain)
+        push = pygame.mouse.get_pressed()[0]
+        symplectic_euler(vehicle.wheels+vehicle.modules, DT,
+                         lambda bodies: apply_all_forces(bodies, push, vehicle.joints),
+                         lambda bodies: solve_collisions(bodies, terrain))
         accumulator -= DT
-    renderer.draw([body], terrain)
+    renderer.draw(vehicle.wheels+vehicle.modules, terrain)
 
 pygame.quit()
