@@ -13,19 +13,38 @@ from vehicle.vehicle import Vehicle
 
 DT = 1 / 120       # korak fizike u sekundama
 DAMPING = 0.7      # probaj i 1.0
-K = 10.0           # krutost opruge
+K = 30.0           # krutost opruge
 
 
 def new_vehicle():
-    anchor = RigidBody(7, 5)     # nepomična tačka, ne ide u integrator
-    body = RigidBody(6, 5)
-    wheen = RigidBody(6, 4, radius=0.5)
-    spring = SpringJoint(anchor, body, rest_length=1.0, k=K, damping=DAMPING)
-    spring2 = SpringJoint(anchor, wheen, rest_length=1.0, k=K, damping=DAMPING)
-    vehicle = Vehicle([anchor, body], [wheen], [spring, spring2])
-    return vehicle
+    body = RigidBody(6, 5, mass=1.0, size=1.2)
 
+    left_wheel = RigidBody(5.2, 4.2, mass=1.0, radius=0.5)
+    right_wheel = RigidBody(6.8, 4.2, mass=1.0, radius=0.5)
 
+    spring_left = SpringJoint(
+        body, left_wheel,
+        local_a=(-0.5, -0.5),
+        local_b=(0, 0),
+        rest_length=0.5,
+        k=150.0,
+        damping=8.0
+    )
+
+    spring_right = SpringJoint(
+        body, right_wheel,
+        local_a=(0.5, -0.5),
+        local_b=(0, 0),
+        rest_length=0.5,
+        k=150.0,
+        damping=8.0
+    )
+
+    return Vehicle(
+        modules=[body],
+        wheels=[left_wheel, right_wheel],
+        joints=[spring_left, spring_right]
+    )
 pygame.init()
 renderer = Renderer()
 clock = pygame.time.Clock()
@@ -42,6 +61,7 @@ terrain = Terrain([
     (16, 2.5),
     (20, 1)
 ])
+terrain = Terrain([(-5,1),(20,1)])
 accumulator = 0.0
 
 while handle_events():
@@ -51,9 +71,10 @@ while handle_events():
 
     while accumulator >= DT:
         push = pygame.mouse.get_pressed()[0]
-        symplectic_euler(vehicle.wheels+vehicle.modules, DT,
-                         lambda bodies: apply_all_forces(bodies, push, vehicle.joints),
-                         lambda bodies: solve_collisions(bodies, terrain))
+        symplectic_euler(vehicle.wheels + vehicle.modules, DT,
+            lambda bodies: apply_all_forces(bodies, push, vehicle.joints),
+            lambda bodies: solve_collisions(bodies, terrain)
+        )
         accumulator -= DT
     renderer.draw(vehicle.wheels+vehicle.modules, terrain)
 

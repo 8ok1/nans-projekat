@@ -28,7 +28,7 @@ class Renderer:
         else:
             center = self.to_screen(*body.position)
             radius = int(body.radius * PPM)
-            pygame.draw.circle(self.screen, (90, 160, 80), center, radius, 1)
+            pygame.draw.circle(self.screen, (90, 160, 80), center, radius, 2)
 
     def draw(self, bodies, terrain):
         self.screen.fill((25, 28, 35))
