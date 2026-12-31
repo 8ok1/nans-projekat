@@ -1,7 +1,6 @@
 import numpy as np
 
-#teren
-def get_contacts_circle(body, terrain):
+def get_contacts_circle_ground(body, terrain):
     contacts = []
 
     for a, b in terrain.segments:
@@ -42,7 +41,7 @@ def get_contacts_circle(body, terrain):
 
     return contacts
 
-def get_contacts_square(body, terrain):
+def get_contacts_square_ground(body, terrain):
     contacts = []
 
     for p in body.corners():
@@ -76,7 +75,7 @@ def get_contacts_square(body, terrain):
 
     return contacts
 
-def get_contacts_vertices(body, terrain):
+def get_contacts_vertices_ground(body, terrain):
     c, s = np.cos(body.angle), np.sin(body.angle)
     R = np.array([[c, -s], [s, c]])
     half = body.size / 2
@@ -103,7 +102,7 @@ def get_contacts_vertices(body, terrain):
 
     return contacts
 
-#tela
+
 def get_contacts_circle_circle(a, b):
     difference = b.position - a.position
     distance = np.linalg.norm(difference)

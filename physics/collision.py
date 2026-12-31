@@ -2,14 +2,28 @@ import numpy as np
 from itertools import combinations
 
 from physics.contact import(
-    get_contacts_circle,
-    get_contacts_square,
-    get_contacts_vertices,
+    get_contacts_circle_ground,
+    get_contacts_square_ground,
+    get_contacts_vertices_ground,
     get_contacts_circle_circle,
     get_contacts_circle_square,
     get_contacts_square_square)
 
-def solve_velocity(body, contacts, restitution=0.2, friction=0.5, iterations=10):
+
+def collision_with_ground(body, terrain, restitution=0.2, friction=0.5, iterations=10):
+    if body.is_square():
+        contacts = get_contacts_square_ground(body, terrain) + get_contacts_vertices_ground(body, terrain)
+    else:
+        contacts = get_contacts_circle_ground(body, terrain)
+
+    if not contacts:
+        return
+
+    solve_velocity_ground(body, contacts, restitution, friction, iterations)
+    deepest = max(contacts, key=lambda c: c["depth"])
+    body.position += deepest["normal"] * max(deepest["depth"] - 0.01, 0.0) * 0.8
+
+def solve_velocity_ground(body, contacts, restitution=0.2, friction=0.5, iterations=10):
     normal_total = [0.0] * len(contacts)
     friction_total = [0.0] * len(contacts)
     targets = []
@@ -40,19 +54,33 @@ def solve_velocity(body, contacts, restitution=0.2, friction=0.5, iterations=10)
             body.apply_impulse((new - friction_total[i]) * tangent, point)
             friction_total[i] = new
 
-def collision_with_ground(body, terrain, restitution=0.2, friction=0.5, iterations=10):
-    if body.is_square():
-        contacts = get_contacts_square(body, terrain) + get_contacts_vertices(body, terrain)
+def collision_between_bodies(a, b):
+    if a.radius is not None and b.radius is not None:
+        contacts = get_contacts_circle_circle(a, b)
+    elif a.radius is not None:
+        contacts = get_contacts_circle_square(a, b)
+    elif b.radius is not None:
+        contacts = get_contacts_circle_square(b, a)
+
+        #preokretanje normale zbog redosleda tela u solveru
+        for c in contacts:
+            c["normal"] = -c["normal"]
     else:
-        contacts = get_contacts_circle(body, terrain)
+        contacts = get_contacts_square_square(a, b)
 
     if not contacts:
         return
 
-    solve_velocity(body, contacts, restitution, friction, iterations)
-    deepest = max(contacts, key=lambda c: c["depth"])
-    body.position += deepest["normal"] * max(deepest["depth"] - 0.01, 0.0) * 0.8
+    solve_velocity_pair(a, b, contacts)
 
+    c = max(contacts, key=lambda c: c["depth"])
+    correction = max(c["depth"] - 0.01, 0.0) * 0.8
+
+    inv_a, inv_b = 1 / a.mass, 1 / b.mass
+    total = inv_a + inv_b
+
+    a.position -= c["normal"] * correction * inv_a / total
+    b.position += c["normal"] * correction * inv_b / total
 
 def solve_velocity_pair(a, b, contacts, restitution=0.2, friction=0.5, iterations=10):
     normal_total = [0.0] * len(contacts)
@@ -110,39 +138,9 @@ def solve_velocity_pair(a, b, contacts, restitution=0.2, friction=0.5, iteration
             b.apply_impulse(impulse, point)
             friction_total[i] = new
 
-
-def collision_between(a, b):
-    if a.radius is not None and b.radius is not None:
-        contacts = get_contacts_circle_circle(a, b)
-    elif a.radius is not None:
-        contacts = get_contacts_circle_square(a, b)
-    elif b.radius is not None:
-        contacts = get_contacts_circle_square(b, a)
-
-        #preokretanje normale zbog redosleda tela u solveru
-        for c in contacts:
-            c["normal"] = -c["normal"]
-    else:
-        contacts = get_contacts_square_square(a, b)
-
-    if not contacts:
-        return
-
-    solve_velocity_pair(a, b, contacts)
-
-    c = max(contacts, key=lambda c: c["depth"])
-    correction = max(c["depth"] - 0.01, 0.0) * 0.8
-
-    inv_a, inv_b = 1 / a.mass, 1 / b.mass
-    total = inv_a + inv_b
-
-    a.position -= c["normal"] * correction * inv_a / total
-    b.position += c["normal"] * correction * inv_b / total
-
-
 def solve_collisions(bodies, terrain):
     for body in bodies:
         collision_with_ground(body, terrain)
 
     for a, b in combinations(bodies, 2):
-        collision_between(a, b)
+        collision_between_bodies(a, b)
