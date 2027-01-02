@@ -1,4 +1,4 @@
-import numpy as np
+
 import pygame
 
 from environment.terrain import Terrain
@@ -6,132 +6,117 @@ from physics.collision import solve_collisions
 from physics.forces import apply_all_forces
 from physics.integrators import symplectic_euler
 from physics.joints import SpringJoint
+from parameters.params import Params
+from ui.simulation_controls import SimulationControls
+from vehicle.motor import Motor
 from physics.rigid_body import RigidBody
-from rendering.renderer import Renderer
-from ui.controls import handle_events
+from ui.renderer import Renderer
+from ui.controls import handle_events, get_motor_direction
 from vehicle.vehicle import Vehicle
 
 
-DT = 1 / 120
+DT = 1 / 240
 
-
-
-def add_spring(joints, a, b, local_a, local_b, k, damping):
-    joint = SpringJoint(
-        a, b,
-        local_a=local_a,
-        local_b=local_b,
-        rest_length=1.0,
-        k=k,
-        damping=damping
-    )
-
-    # dužina mirovanja = početno rastojanje
-    pa = joint.world_point(a, joint.local_a)
-    pb = joint.world_point(b, joint.local_b)
-    joint.rest_length = np.linalg.norm(pb - pa)
-
-    joints.append(joint)
-
-
-BODY_MASS = 0.5
-BODY_SIZE = 0.8
+BODY_MASS = 0.8
+BODY_SIZE = 1.0
 
 WHEEL_MASS = 1.0
-WHEEL_RADIUS = 0.5
+WHEEL_RADIUS = 0.4
 
-# veza između blokova
-BODY_K = 400.0
-BODY_DAMPING = 6.0
+BODY_K = 600.0
+BODY_DAMPING = 15.0
 
-# vešanje
-WHEEL_K = 150.0
-WHEEL_DAMPING = 8.0
+WHEEL_K = 200.0
+WHEEL_DAMPING = 12.0
 
+MOTOR_TORQUE = 2.0
 
-def new_vehicle():
-    left_body = RigidBody(5.0, 2.5, mass=BODY_MASS, size=BODY_SIZE)
-    right_body = RigidBody(5.9, 2.5, mass=BODY_MASS, size=BODY_SIZE)
+def new_vehicle(p):
+    left_body = RigidBody(5.0, 2.6, mass=BODY_MASS, size=BODY_SIZE)
+    right_body = RigidBody(6.1, 2.6, mass=BODY_MASS, size=BODY_SIZE)
 
-    # točkovi izvučeni ka spolja zbog stabilnosti
-    left_wheel = RigidBody(4.7, 1.5, mass=WHEEL_MASS, radius=WHEEL_RADIUS)
-    right_wheel = RigidBody(6.2, 1.5, mass=WHEEL_MASS, radius=WHEEL_RADIUS)
+    left_wheel = RigidBody(5.0, 1.5, mass=WHEEL_MASS, radius=WHEEL_RADIUS)
+    right_wheel = RigidBody(6.1, 1.5, mass=WHEEL_MASS, radius=WHEEL_RADIUS)
 
-    joints = []
-    h = BODY_SIZE / 2
+    joints = [
+        # blok - blok: gore i dole
+        SpringJoint(left_body, right_body,
+                    local_a=(0.5, 0.35), local_b=(-0.5, 0.35),
+                    rest_length=0.1, k=BODY_K, damping=BODY_DAMPING),
+        SpringJoint(left_body, right_body,
+                    local_a=(0.5, -0.35), local_b=(-0.5, -0.35),
+                    rest_length=0.1, k=BODY_K, damping=BODY_DAMPING),
 
-    # veza blokova: gore, dole i dve dijagonale
-    for ya, yb in [(0.3, 0.3), (-0.3, -0.3), (0.3, -0.3), (-0.3, 0.3)]:
-        add_spring(joints, left_body, right_body,
-                   (h, ya), (-h, yb), BODY_K, BODY_DAMPING)
+        # blok blok: dijagonale
+        SpringJoint(left_body, right_body,
+                    local_a=(0.5, 0.35), local_b=(-0.5, -0.35),
+                    rest_length=0.707, k=BODY_K, damping=BODY_DAMPING),
+        SpringJoint(left_body, right_body,
+                    local_a=(0.5, -0.35), local_b=(-0.5, 0.35),
+                    rest_length=0.707, k=BODY_K, damping=BODY_DAMPING),
 
-    # svaki točak: dve opruge u centar točka
-    for body, wheel in [(left_body, left_wheel), (right_body, right_wheel)]:
-        for x in (-h, h):
-            add_spring(joints, body, wheel,
-                       (x, -h), (0.0, 0.0), WHEEL_K, WHEEL_DAMPING)
+        # levi točak
+        SpringJoint(left_body, left_wheel,
+                    local_a=(-0.5, -0.5), local_b=(0.0, 0.0),
+                    rest_length=0.781, k=WHEEL_K, damping=WHEEL_DAMPING),
+        SpringJoint(left_body, left_wheel,
+                    local_a=(0.5, -0.5), local_b=(0.0, 0.0),
+                    rest_length=0.781, k=WHEEL_K, damping=WHEEL_DAMPING),
+
+        # desni točak
+        SpringJoint(right_body, right_wheel,
+                    local_a=(-0.5, -0.5), local_b=(0.0, 0.0),
+                    rest_length=0.781, k=WHEEL_K, damping=WHEEL_DAMPING),
+        SpringJoint(right_body, right_wheel,
+                    local_a=(0.5, -0.5), local_b=(0.0, 0.0),
+                    rest_length=0.781, k=WHEEL_K, damping=WHEEL_DAMPING),
+    ]
+
+    motors = [
+        Motor(left_wheel, left_body, torque=MOTOR_TORQUE),
+        Motor(right_wheel, right_body, torque=MOTOR_TORQUE),
+    ]
 
     return Vehicle(
         modules=[left_body, right_body],
         wheels=[left_wheel, right_wheel],
-        joints=joints
+        joints=joints,
+        motors=motors,
     )
 
-def main():
-    pygame.init()
+pygame.init()
 
-    renderer = Renderer()
-    clock = pygame.time.Clock()
-    vehicle = new_vehicle()
+renderer = Renderer()
+clock = pygame.time.Clock()
+params = Params()
+sim = SimulationControls(params)
+vehicle = new_vehicle(params)
+terrain = Terrain([(-5, 1), (20, 1)])
+accumulator = 0.0
 
-    terrain = Terrain([
-        (-5, 4),  # zid na levoj strani
-        (-3, 1),
-        (8, 1),  # ravno na startu
-        (9, 1.25),  # mala izbočina
-        (10, 1),
-        (11, 0.7),  # rupa
-        (12, 1),
-        (13.5, 1.6),  # brdo
-        (15, 1.1),
-        (16, 1.35),  # neravnine
-        (16.8, 1.0),
-        (17.6, 1.3),
-        (18.5, 1.0),
-        (22, 2.0),  # uspon
-        (24, 2.0),
-        (27, 1.0),  # nizbrdica
-        (32, 1.0),
-        (34, 4),  # zid na desnoj strani
-    ])
+while handle_events(sim):
+    if sim.reset_requested:
+        vehicle = new_vehicle(params)
+        accumulator = 0.0
+        sim.reset_requested = False
 
-    accumulator = 0.0
+    sim.apply(vehicle)
+    for motor in vehicle.motors:
+        motor.direction = get_motor_direction()
 
-    while handle_events():
-        if pygame.key.get_pressed()[pygame.K_r]:
-            vehicle = new_vehicle()
+    frame_time = min(clock.tick(60) / 1000, 0.25)
 
-        accumulator += min(clock.tick(60) / 1000, 0.25)
-        bodies = vehicle.wheels + vehicle.modules
-
-        while accumulator >= DT:
+    if not sim.paused:
+        accumulator += frame_time
+        while accumulator >= params.dt:
             symplectic_euler(
-                bodies,
-                DT,
-                lambda bodies: apply_all_forces(
-                    bodies,
-                    push=False,
-                    joints=vehicle.joints,
-                    motor=True
-                ),
-                lambda bodies: solve_collisions(bodies, terrain)
+                vehicle.bodies(),
+                params.dt,
+                lambda bodies: apply_all_forces(vehicle),
+                lambda bodies: solve_collisions(bodies, terrain, params.friction)
             )
-            accumulator -= DT
+            accumulator -= params.dt
 
-        renderer.draw(bodies, terrain)
+    renderer.draw(vehicle.bodies(), terrain, sim)
 
-    pygame.quit()
-
-
-if __name__ == "__main__":
-    main()
+pygame.quit()

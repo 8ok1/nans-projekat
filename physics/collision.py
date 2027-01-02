@@ -54,7 +54,7 @@ def solve_velocity_ground(body, contacts, restitution=0.2, friction=0.5, iterati
             body.apply_impulse((new - friction_total[i]) * tangent, point)
             friction_total[i] = new
 
-def collision_between_bodies(a, b):
+def collision_between_bodies(a, b, friction=0.5):
     if a.radius is not None and b.radius is not None:
         contacts = get_contacts_circle_circle(a, b)
     elif a.radius is not None:
@@ -71,7 +71,7 @@ def collision_between_bodies(a, b):
     if not contacts:
         return
 
-    solve_velocity_pair(a, b, contacts)
+    solve_velocity_pair(a, b, contacts, friction=friction)
 
     c = max(contacts, key=lambda c: c["depth"])
     correction = max(c["depth"] - 0.01, 0.0) * 0.8
@@ -138,9 +138,9 @@ def solve_velocity_pair(a, b, contacts, restitution=0.2, friction=0.5, iteration
             b.apply_impulse(impulse, point)
             friction_total[i] = new
 
-def solve_collisions(bodies, terrain):
+def solve_collisions(bodies, terrain, friction=0.5):
     for body in bodies:
-        collision_with_ground(body, terrain)
+        collision_with_ground(body, terrain, friction=friction)
 
     for a, b in combinations(bodies, 2):
-        collision_between_bodies(a, b)
+        collision_between_bodies(a, b, friction)
